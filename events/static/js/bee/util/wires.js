@@ -429,10 +429,9 @@ class Wires {
     }
 
     drawImage3D(url) {
-        let baseurl = '/'
-        if(window.location.href.includes('/twister/')) {
-            baseurl = '/twister/bee/'
-        }
+        // the site's own root, on any host: this page is <root>wires/...
+        let path = window.location.pathname
+        let baseurl = path.substring(0, path.indexOf('wires'))
 
         url = baseurl + url.substring(url.indexOf('set'))
         if (!url.endsWith('/')) { url += '/' }

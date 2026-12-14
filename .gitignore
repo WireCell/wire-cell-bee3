@@ -23,4 +23,5 @@ venv/
 node_modules/
 package-lock.json
 .envrc
+events/static/js/bee/build.sh
 

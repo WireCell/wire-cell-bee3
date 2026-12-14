@@ -381,7 +381,10 @@ class SST {
             $('#eventNo').html(this.data.eventNo);
             let thousands = Math.floor(this.data.runNo / 1000) * 1000;
             thousands = "000000".substr(0, 6 - thousands.toString().length) + thousands;
-            let plotUrl = `https://www.phy.bnl.gov/twister/static/plots/${this.name}/${thousands}/${this.data.runNo}/${this.data.subRunNo}/${this.data.eventNo}/`;
+            // event.html writes the link as the site's static 'plots/' address, on any host
+            let plotsRoot = $('#diag-plots').attr('href');
+            plotsRoot = plotsRoot.substring(0, plotsRoot.indexOf('plots/') + 'plots/'.length);
+            let plotUrl = `${plotsRoot}${this.name}/${thousands}/${this.data.runNo}/${this.data.subRunNo}/${this.data.eventNo}/`;
             $('#diag-plots').attr('href', plotUrl);
         }
         window.setTimeout(() => {

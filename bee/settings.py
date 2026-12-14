@@ -17,7 +17,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 import socket
 HOST_NAME = socket.gethostname()
-SITE_LOCAL = SITE_BNL = SITE_TWISTER = SITE_XQIAN = False
+SITE_LOCAL = SITE_BNL = SITE_TWISTER = SITE_XQIAN = SITE_CYCLONE = False
 DATA_DIR = 'nothing'
 if HOST_NAME.startswith('lycastus'):
     SITE_BNL = True
@@ -29,6 +29,13 @@ elif HOST_NAME.startswith('twister'):
     DEBUG = False
     DATA_DIR = '../../public_html/examples'
     ALLOWED_HOSTS = ['phy.bnl.gov', 'twister.phy.bnl.gov']
+elif HOST_NAME.startswith('cyclone'):
+    # twister's backup host: the same layout, run by gunicorn behind Apache
+    SITE_CYCLONE = True
+    DEBUG = False
+    DATA_DIR = '../../public_html/examples'
+    ALLOWED_HOSTS = ['phy.bnl.gov', 'cyclone.phy.bnl.gov', 'localhost']
+    FORCE_SCRIPT_NAME = '/cyclone/bee'
 elif HOST_NAME.startswith('xqian'):
     SITE_XQIAN = True
     DEBUG = False
@@ -154,6 +161,8 @@ elif SITE_BNL:
     STATIC_URL = '/wire-cell/bee-static/'
 elif SITE_TWISTER:
     STATIC_URL = '/twister/static/'
+elif SITE_CYCLONE:
+    STATIC_URL = '/cyclone/static/bee/'
 elif SITE_XQIAN:
     STATIC_URL = '/xqian/bee/static/'
 
