@@ -197,3 +197,16 @@ if SITE_XQIAN:
             },
         },
     }
+
+# Bee3's own record of uploads and of refused reads, one line each (the "bee.uploads" logger in events/).
+# It is written to the file that bee.conf names as UPLOAD_LOG, which the web server's user must be able to write.
+if conf.has_option('common', 'UPLOAD_LOG'):
+    if not SITE_XQIAN:
+        LOGGING = {'version': 1, 'disable_existing_loggers': False, 'handlers': {}, 'loggers': {}}
+    LOGGING['formatters'] = {'uploads': {'format': '%(asctime)s %(levelname)s %(message)s'}}
+    LOGGING['handlers']['uploads'] = {
+        'class': 'logging.FileHandler',
+        'filename': conf.get('common', 'UPLOAD_LOG'),
+        'formatter': 'uploads',
+    }
+    LOGGING['loggers']['bee.uploads'] = {'handlers': ['uploads'], 'level': 'INFO'}

@@ -2,9 +2,9 @@ from django.shortcuts import render, HttpResponse
 from django.core import serializers
 
 # Create your views here.
-from .models import EventSet, is_inside
+from .models import EventSet, is_inside, log
 from django.conf import settings
-import os, json, bz2, shutil, zipfile, zlib
+import os, json, bz2, shutil, stat, zipfile, zlib, logging
 from pathlib import Path
 
 
@@ -224,6 +224,11 @@ def upload(request):
 
     if request.method == "POST":
         new_file = request.FILES["file"]
+        # Behind the main web server, REMOTE_ADDR is only that server: the visitor is in the header it adds.
+        sender = "from=%r size=%d" % (
+            request.META.get("HTTP_X_FORWARDED_FOR") or request.META.get("REMOTE_ADDR"),
+            new_file.size,
+        )
         # print (new_file.name, new_file.size, new_file.content_type)
         if new_file.name.endswith(".zip"):
             # Bee 3d imaging file
@@ -240,13 +245,22 @@ def upload(request):
             try:
                 with zipfile.ZipFile(new_filename) as z:
                     if not z.namelist() or not z.namelist()[0].startswith("data/"):
+                        log.warning("upload rejected id=%s %s reason=not event data", unique_name, sender)
                         return HttpResponse("DataNotValid")
+                    entries = z.infolist()
                     z.extractall(extract_dir)
-            except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError):
+            except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError) as e:
                 # damaged, encrypted, or packed in a way that Python cannot read
                 shutil.rmtree(extract_dir, ignore_errors=True)
+                log.warning("upload rejected id=%s %s reason=%s", unique_name, sender, type(e).__name__)
                 return HttpResponse("DataNotValid")
             subprocess.call(["chmod", "-R", "g+w", extract_dir])
+            # A link is unpacked as an ordinary file, so it does no harm, but no honest upload has one.
+            links = sum(stat.S_ISLNK(entry.external_attr >> 16) for entry in entries)
+            log.log(
+                logging.WARNING if links else logging.INFO,
+                "upload accepted id=%s %s entries=%d links=%d", unique_name, sender, len(entries), links,
+            )
             return HttpResponse(unique_name)
         elif new_file.name.endswith(".bz2"):
             # wire geometry file
@@ -273,9 +287,11 @@ def upload(request):
                 print(store)
             except:
                 new_filename.unlink()
+                log.warning("upload rejected wires=%r %s", new_file.name, sender)
                 return HttpResponse(
                     "File content is not wire-cell wire geometry. Deleted File."
                 )
+            log.info("upload accepted wires=%r %s", new_file.name, sender)
             return HttpResponse(new_file.name)
     else:
         return HttpResponse("No Get, Please POST")

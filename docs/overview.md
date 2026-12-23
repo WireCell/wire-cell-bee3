@@ -115,6 +115,8 @@ SECRET_KEY = <secret>
 MEDIA_ROOT = /path/to/media   # only needed on non-local (production) hosts
 ```
 
+An optional `UPLOAD_LOG = /path/to/uploads.log` in the same section makes Bee3 write one line for every upload (id, sender's address, size, accepted or rejected) and for every read it refuses because the path leads outside the data folders. The web server's user must be able to write the file.
+
 **Static files**: `STATIC_ROOT = BASE_DIR/'../bee3-static'` (sibling directory of the repo). `STATIC_URL` is `static/` locally and site-specific paths on BNL hosts. `collectstatic` is required for production.
 
 **`CSRF_TRUSTED_ORIGINS`** is hardcoded to `['https://www.phy.bnl.gov']` — must be extended for any other production domain.

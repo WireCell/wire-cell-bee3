@@ -1,16 +1,22 @@
 from django.db import models
 from django.conf import settings
 import convention
-import os, json
+import os, json, logging
 from glob import glob
+
+# The record of uploads and of refused reads. bee.conf names the file: see LOGGING in the settings.
+log = logging.getLogger("bee.uploads")
 
 # Create your models here.
 
 
 def is_inside(root, path):
-    """Whether a path, with any links followed, stays inside a folder"""
+    """Whether a path, with any links followed, stays inside a folder. One that does not is recorded."""
     root = os.path.realpath(root)
-    return os.path.commonpath([root, os.path.realpath(path)]) == root
+    inside = os.path.commonpath([root, os.path.realpath(path)]) == root
+    if not inside:
+        log.warning("read refused path=%r", path)
+    return inside
 
 
 class EventSet(models.Model):
@@ -46,7 +52,7 @@ class EventSet(models.Model):
     def data_dir(self):
         d = "%s/%s/data" % (self.root_dir(), self.alias)
 
-        if os.path.exists(d) and is_inside(self.root_dir(), d):
+        if is_inside(self.root_dir(), d) and os.path.exists(d):
             return d
         else:
             return None

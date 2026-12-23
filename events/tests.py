@@ -1,3 +1,4 @@
+import bz2
 import io
 import json
 import os
@@ -96,3 +97,60 @@ class UploadTest(SimpleTestCase):
         for content in (b"not a zip", notes.getvalue(), damaged):
             self.assertEqual(self.upload(content), "DataNotValid")
         self.assertEqual([p for p in self.root.iterdir() if p.is_dir()], [])
+
+    def log_of(self, action):
+        with self.assertLogs("bee.uploads", level="INFO") as log:
+            action()
+        return log.output
+
+    def test_an_upload_is_recorded_with_its_sender_and_size(self):
+        content = zipped(("data/0/0-img.json", EVENT))
+        with self.assertLogs("bee.uploads", level="INFO") as log:
+            res = self.client.post(
+                "/upload/", {"file": SimpleUploadedFile("events.zip", content)}, HTTP_X_FORWARDED_FOR="192.0.2.7"
+            )
+        (line,) = log.output
+        self.assertTrue(line.startswith("INFO:bee.uploads:upload accepted id=" + res.content.decode()), line)
+        self.assertIn("from='192.0.2.7' size=%d entries=2 links=0" % len(content), line)
+
+    def test_an_upload_with_links_is_a_warning(self):
+        (line,) = self.log_of(lambda: self.upload(zipped(link("data/0/0-img.json", str(self.secret)))))
+        self.assertTrue(line.startswith("WARNING:bee.uploads:upload accepted"), line)
+        self.assertIn("entries=2 links=1", line)
+
+    def test_a_refused_upload_is_a_warning_with_the_reason(self):
+        notes = io.BytesIO()
+        with zipfile.ZipFile(notes, "w") as z:
+            z.writestr("notes.txt", "")
+        for content, reason in ((b"not a zip", "BadZipFile"), (notes.getvalue(), "not event data")):
+            (line,) = self.log_of(lambda: self.upload(content))
+            self.assertTrue(line.startswith("WARNING:bee.uploads:upload rejected id="), line)
+            self.assertIn("from='127.0.0.1' size=%d reason=%s" % (len(content), reason), line)
+
+    def test_a_wire_geometry_upload_is_recorded(self):
+        (self.root / "WireGeometry/archive").mkdir(parents=True)
+        for content, result in ((b'{"Store": {"anodes": []}}', "INFO:bee.uploads:upload accepted"), (b"{}", "WARNING:bee.uploads:upload rejected")):
+            packed = bz2.compress(content)
+            (line,) = self.log_of(lambda: self.client.post("/upload/", {"file": SimpleUploadedFile("w.json.bz2", packed)}))
+            self.assertEqual(line, "%s wires='w.json.bz2' from='127.0.0.1' size=%d" % (result, len(packed)))
+
+    def test_a_refused_read_is_a_warning(self):
+        event = self.root / "old/data/0"
+        event.mkdir(parents=True)
+        (event / "0-img.json").symlink_to(self.secret)
+        (line,) = self.log_of(lambda: self.get("/set/old/event/0/img/"))
+        self.assertEqual(line, "WARNING:bee.uploads:read refused path=%r" % str(event / "0-img.json"))
+
+    def test_a_path_that_climbs_out_of_the_uploads_is_a_warning_even_if_nothing_is_there(self):
+        self.client.raise_request_exception = False
+        for path in ("/set/../../nothing/event/0/img/", "/set/../../nothing/event/list/", "/collection/../../nothing/"):
+            (line,) = self.log_of(lambda: self.get(path))
+            self.assertIn("WARNING:bee.uploads:read refused path=", line)
+            self.assertIn("/../../nothing", line)
+
+    def test_an_ordinary_read_is_not_recorded(self):
+        set_id = self.upload(zipped(("data/0/0-img.json", EVENT)))
+        with self.assertNoLogs("bee.uploads", level="INFO"):
+            self.get(f"/set/{set_id}/event/0/img/")
+            self.get(f"/set/{set_id}/event/0/nothing/")
+            self.get("/set/no-such-set/event/list/")
