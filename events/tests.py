@@ -56,6 +56,17 @@ class UploadTest(SimpleTestCase):
         self.assertIn("sbnd", self.get(f"/set/{set_id}/event/list/"))
         self.assertTrue((self.root / set_id / "data/0/0-img.json").stat().st_mode & stat.S_IWGRP)
 
+    def test_an_upload_in_a_folder_that_cannot_be_written_still_opens(self):
+        # as for uploads unpacked by another user, before Bee had a user of its own
+        data = self.root / "old/data"
+        (data / "0").mkdir(parents=True)
+        (data / "0/0-img.json").write_text(EVENT)
+        data.chmod(0o555)
+        self.addCleanup(data.chmod, 0o755)
+        for _ in range(2):
+            self.assertIn("sbnd", self.get("/set/old/event/list/"))
+        self.assertFalse((data / "summary.json").exists())
+
     def test_a_link_in_a_zip_does_not_read_the_file_it_points_to(self):
         for entry, path in (
             (link("data/0/0-img.json", str(self.secret)), "event/0/img/"),

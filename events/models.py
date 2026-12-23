@@ -174,8 +174,13 @@ class EventSet(models.Model):
                         "content_list": self.content_list(event_id),
                         "data": data_info,
                     }
-                with open(summary_file, "w") as of:
-                    json.dump(info, of)
+                # Bee may not write in the folder of an upload that another user unpacked: then the summary
+                # is not kept, and is worked out again at each visit.
+                try:
+                    with open(summary_file, "w") as of:
+                        json.dump(info, of)
+                except OSError:
+                    pass
         return info
 
 
