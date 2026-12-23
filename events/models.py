@@ -7,6 +7,12 @@ from glob import glob
 # Create your models here.
 
 
+def is_inside(root, path):
+    """Whether a path, with any links followed, stays inside a folder"""
+    root = os.path.realpath(root)
+    return os.path.commonpath([root, os.path.realpath(path)]) == root
+
+
 class EventSet(models.Model):
     event_type = models.CharField(max_length=50)
     num_events = models.IntegerField()
@@ -31,14 +37,16 @@ class EventSet(models.Model):
         else:
             return []
 
-    def data_dir(self):
-        d = None
+    def root_dir(self):
+        """The folder that this set's files must be in"""
         if self.pk == None:  # temporay, not saved to database
-            d = os.path.join(settings.MEDIA_ROOT, self.alias + "/data")
-        else:
-            d = "%s/%s/%s/data" % (settings.BASE_DIR, settings.DATA_DIR, self.alias)
+            return str(settings.MEDIA_ROOT)
+        return "%s/%s" % (settings.BASE_DIR, settings.DATA_DIR)
 
-        if os.path.exists(d):
+    def data_dir(self):
+        d = "%s/%s/data" % (self.root_dir(), self.alias)
+
+        if os.path.exists(d) and is_inside(self.root_dir(), d):
             return d
         else:
             return None

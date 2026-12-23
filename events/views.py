@@ -2,9 +2,9 @@ from django.shortcuts import render, HttpResponse
 from django.core import serializers
 
 # Create your views here.
-from .models import EventSet
+from .models import EventSet, is_inside
 from django.conf import settings
-import os, json, bz2
+import os, json, bz2, shutil, zipfile, zlib
 from pathlib import Path
 
 
@@ -38,6 +38,8 @@ def collection(request, collection_id):
 
     try:
         collection_root = "%s/%s" % (settings.MEDIA_ROOT, collection_id)
+        if not is_inside(settings.MEDIA_ROOT, collection_root):
+            raise OSError
         subdirs = sorted(os.listdir(collection_root))
         for subdir in subdirs:
             sets = os.listdir(collection_root + "/" + subdir)
@@ -189,10 +191,12 @@ def data(request, set_id, event_id, name):
         filename += "-" + name + ".json"
 
     try:
+        if not is_inside(eventset.root_dir(), filename):
+            raise IOError
         data = open(filename).read()
         return HttpResponse(data)
     except IOError:
-        return HttpResponse(filename + " does not exist")
+        return HttpResponse(os.path.basename(filename) + " does not exist")
 
 def deadarea_info(request, set_id, event_id):
     """only for ajax"""
@@ -230,29 +234,19 @@ def upload(request):
                 for chunk in new_file.chunks():
                     destination.write(chunk)
 
-            cmd = (
-                "unzip -l "
-                + new_filename
-                + " | head -n 5 | tail -n 2 | awk '{print $4}'"
-            )
-            # print cmd
-            try:
-                output = subprocess.check_output(cmd, shell=True).decode()
-                if (output.startswith("data/\ndata/")) or (output.startswith("data/")):
-                    print("Good Format!")
-                else:
-                    print("Bad Format!", output)
-                    return HttpResponse("DataNotValid")
-            except subprocess.CalledProcessError:
-                return HttpResponse("DataNotValid")
-
             extract_dir = os.path.join(settings.MEDIA_ROOT, unique_name)
-            cmd = "unzip %s -d %s && chmod -R g+w %s" % (
-                new_filename,
-                extract_dir,
-                extract_dir,
-            )
-            subprocess.call(cmd, shell=True)
+            # Not the unzip command: it makes the symbolic links that a zip can contain, and those can point to any
+            # file on the server. Python's zipfile writes a link as an ordinary file.
+            try:
+                with zipfile.ZipFile(new_filename) as z:
+                    if not z.namelist() or not z.namelist()[0].startswith("data/"):
+                        return HttpResponse("DataNotValid")
+                    z.extractall(extract_dir)
+            except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError):
+                # damaged, encrypted, or packed in a way that Python cannot read
+                shutil.rmtree(extract_dir, ignore_errors=True)
+                return HttpResponse("DataNotValid")
+            subprocess.call(["chmod", "-R", "g+w", extract_dir])
             return HttpResponse(unique_name)
         elif new_file.name.endswith(".bz2"):
             # wire geometry file
