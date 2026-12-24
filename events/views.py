@@ -5,7 +5,6 @@ from django.core import serializers
 from .models import EventSet, is_inside, log
 from django.conf import settings
 import os, json, bz2, shutil, stat, zipfile, zlib
-from pathlib import Path
 
 
 def eventsets(request):
@@ -276,38 +275,9 @@ def upload(request):
             subprocess.call(["chmod", "-R", "g+w", extract_dir])
             log.info("upload accepted id=%s %s entries=%d", unique_name, sender, len(entries))
             return HttpResponse(unique_name)
-        elif new_file.name.endswith(".bz2"):
-            # wire geometry file
-            new_filename = (
-                Path(settings.MEDIA_ROOT) / "WireGeometry/archive" / new_file.name
-            )
-            # print(new_filename)
-            if new_filename.exists():
-                old_suffix = "".join(new_filename.suffixes)
-                new_suffix = "__" + uuid.uuid4().hex[:4] + old_suffix
-                new_filename = Path(str(new_filename).replace(old_suffix, new_suffix))
-            with open(new_filename, "wb+") as destination:
-                for chunk in new_file.chunks():
-                    destination.write(chunk)
-            # validating wire file content
-            # data = bz2.open(new_filename, 'r').read()
-            # data = json.loads(data)
-            # store = data['Store']['anodes']
-            # print(store)
-            try:
-                # cut off at the limit, so that a file made to unpack to far more is not valid JSON
-                data = bz2.open(new_filename, "r").read(settings.BEE_MAX_WIRES)
-                data = json.loads(data)
-                store = data["Store"]["anodes"]
-                print(store)
-            except:
-                new_filename.unlink()
-                log.warning("upload rejected wires=%r %s", new_file.name, sender)
-                return HttpResponse(
-                    "File content is not wire-cell wire geometry. Deleted File."
-                )
-            log.info("upload accepted wires=%r %s", new_file.name, sender)
-            return HttpResponse(new_file.name)
+        # Only event zips are taken. The wire-geometry files are put in settings.WIRES_ROOT by hand.
+        log.warning("upload rejected name=%r %s reason=not a zip", new_file.name, sender)
+        return HttpResponse("DataNotValid")
     else:
         return HttpResponse("No Get, Please POST")
 
@@ -326,7 +296,7 @@ def wires(request, exp="uboone", file=None):
         files = []
         import datetime
 
-        for p in (settings.MEDIA_ROOT / "WireGeometry/archive").iterdir():
+        for p in (settings.WIRES_ROOT / "archive").iterdir():
             if p.is_file():
                 # print(p.name)
                 filename = p.name
@@ -360,10 +330,10 @@ def wires(request, exp="uboone", file=None):
         # if (exp == 'unknown'):
         #     return HttpResponse('Unknown detector.')
         if file != None:
-            filename = settings.MEDIA_ROOT / "WireGeometry/archive" / file
+            filename = settings.WIRES_ROOT / "archive" / file
             data = bz2.open(filename, "r").read()
         else:
-            filename = settings.MEDIA_ROOT / "WireGeometry" / f"{exp}.json"
+            filename = settings.WIRES_ROOT / f"{exp}.json"
             data = open(filename).read()
 
     # print(request.headers)

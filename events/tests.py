@@ -38,7 +38,10 @@ class UploadTest(SimpleTestCase):
         self.secret.write_text("the secret key")
         self.root = self.tmp / "uploads"
         self.root.mkdir()
-        settings = override_settings(MEDIA_ROOT=self.root, BEE_UPLOAD_FROM=None)  # whatever this site's bee.conf lists
+        self.wires = self.tmp / "wire-geometry"
+        (self.wires / "archive").mkdir(parents=True)
+        # BEE_UPLOAD_FROM: without the networks that this site's own bee.conf lists
+        settings = override_settings(MEDIA_ROOT=self.root, WIRES_ROOT=self.wires, BEE_UPLOAD_FROM=None)
         settings.enable()
         self.addCleanup(settings.disable)
 
@@ -166,19 +169,16 @@ class UploadTest(SimpleTestCase):
             self.assertEqual(len([p for p in self.root.iterdir() if p.is_dir()]), 2)
         self.assertEqual(post(REMOTE_ADDR="198.51.100.7").status_code, 200)  # no list: anyone may
 
-    def test_the_pages_have_an_upload_box_only_for_the_listed_networks(self):
+    def test_the_gallery_has_an_upload_box_only_for_the_listed_networks(self):
         import ipaddress
         from django.template.loader import render_to_string
         from django.test import RequestFactory
 
-        (self.root / "WireGeometry/archive").mkdir(parents=True)
         outside = {"REMOTE_ADDR": "198.51.100.7"}
-        self.assertIn('id="dropzone"', self.client.get("/wires/archive/", **outside).content.decode())  # no list
+        self.assertTrue(self.client.get("/wires/archive/", **outside).wsgi_request.may_upload)  # no list
         with override_settings(BEE_UPLOAD_FROM=[ipaddress.ip_network("127.0.0.0/8")]):
-            self.assertIn('new Dropzone("#dropzone"', self.get("/wires/archive/"))
-            page = self.client.get("/wires/archive/", **outside).content.decode()
-            self.assertIn("file-list-table", page)
-            self.assertNotIn("dropzone\"", page.lower())  # neither the box nor the script that looks for it
+            self.assertTrue(self.client.get("/wires/archive/").wsgi_request.may_upload)
+            self.assertFalse(self.client.get("/wires/archive/", **outside).wsgi_request.may_upload)
 
         request = RequestFactory().get("/")
         for request.may_upload in (True, False):  # the gallery page, without its database
@@ -213,31 +213,26 @@ class UploadTest(SimpleTestCase):
             self.assertTrue(line.startswith("WARNING:bee.uploads:upload rejected id="), line)
             self.assertIn("from='127.0.0.1' size=%d reason=%s" % (len(content), reason), line)
 
-    def test_a_wire_geometry_upload_is_recorded(self):
-        (self.root / "WireGeometry/archive").mkdir(parents=True)
-        for content, result in ((b'{"Store": {"anodes": []}}', "INFO:bee.uploads:upload accepted"), (b"{}", "WARNING:bee.uploads:upload rejected")):
-            packed = bz2.compress(content)
-            (line,) = self.log_of(lambda: self.client.post("/upload/", {"file": SimpleUploadedFile("w.json.bz2", packed)}))
-            self.assertEqual(line, "%s wires='w.json.bz2' from='127.0.0.1' size=%d" % (result, len(packed)))
+    def test_a_wire_geometry_file_is_no_longer_taken(self):
+        packed = bz2.compress(b'{"Store": {"anodes": []}}')
+        (line,) = self.log_of(lambda: self.client.post("/upload/", {"file": SimpleUploadedFile("w.json.bz2", packed)}))
+        self.assertEqual(
+            line, "WARNING:bee.uploads:upload rejected name='w.json.bz2' from='127.0.0.1' size=%d reason=not a zip" % len(packed)
+        )
+        self.assertEqual(list(self.wires.rglob("*.bz2")) + list(self.root.iterdir()), [])
 
-    def wires(self, name, content):
-        return self.client.post("/upload/", {"file": SimpleUploadedFile(name, bz2.compress(content))}).content.decode()
-
-    def test_a_wire_geometry_file_over_the_limit_is_refused(self):
-        (self.root / "WireGeometry/archive").mkdir(parents=True)
-        content = json.dumps({"Store": {"anodes": []}, "padding": "x" * 1000}).encode()
-        with override_settings(BEE_MAX_WIRES=500):
-            self.assertIn("Deleted", self.wires("a.json.bz2", content))
-        self.assertEqual(self.wires("a.json.bz2", content), "a.json.bz2")
-        self.assertEqual([p.name for p in (self.root / "WireGeometry/archive").iterdir()], ["a.json.bz2"])
-
-    def test_the_wire_page_prints_text_from_the_file_where_vue_does_not_run_it(self):
-        (self.root / "WireGeometry/archive").mkdir(parents=True)
+    def test_the_wire_pages_read_the_folder_that_the_settings_name(self):
         anodes = [{"Anode": {"ident": "[[ 6*7 ]]", "faces": ["[[ 1+1 ]]"]}}]
-        self.wires("a.json.bz2", json.dumps({"Store": {"anodes": anodes}}).encode())
-        page = self.get("/wires/uboone/a.json.bz2/")
-        self.assertIn("v-pre>[[ 6*7 ]]</label>", page)
-        self.assertIn("v-pre>[[ 1+1 ]]</label>", page)
+        content = json.dumps({"Store": {"anodes": anodes}}).encode()
+        (self.wires / "archive/sbnd-a.json.bz2").write_bytes(bz2.compress(content))
+        (self.wires / "uboone.json").write_bytes(content)
+        archive = self.get("/wires/archive/")
+        self.assertIn("sbnd-a.json.bz2", archive)
+        self.assertNotIn("dropzone", archive.lower())  # no upload box on this page, for anyone
+        for page in (self.get("/wires/sbnd/sbnd-a.json.bz2/"), self.get("/wires/")):
+            # text from the file is printed where Vue does not run it
+            self.assertIn("v-pre>[[ 6*7 ]]</label>", page)
+            self.assertIn("v-pre>[[ 1+1 ]]</label>", page)
 
     def test_a_refused_read_is_a_warning(self):
         event = self.root / "old/data/0"

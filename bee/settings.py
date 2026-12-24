@@ -174,14 +174,18 @@ if SITE_LOCAL:
 else:
     MEDIA_ROOT = Path(conf.get('common', 'MEDIA_ROOT'))
 
+# The wire-geometry files (<detector>.json, and more in archive/) are in the folder that bee.conf names as
+# WIRES_ROOT, which the web server's user should not be able to write. Without it: WireGeometry among the uploads.
+WIRES_ROOT = MEDIA_ROOT / 'WireGeometry'
+if conf.has_option('common', 'WIRES_ROOT'):
+    WIRES_ROOT = Path(conf.get('common', 'WIRES_ROOT'))
+
 SITE_ID = 1
 
 # The most that an uploaded zip may hold: about three times what the largest honest upload so far has
 # needed (76,801 entries; 6.1 GB when unpacked). A zip can be made to unpack to a thousand times its size.
 BEE_MAX_ENTRIES = 200000
 BEE_MAX_UNPACKED = 20 * 2**30
-# The same for a wire-geometry file: the largest so far unpacks to 41 MB.
-BEE_MAX_WIRES = 200 * 2**20
 
 # The networks that may upload: bee.conf's UPLOAD_FROM, as in "127.0.0.0/8, 130.199.0.0/16". Without it, anyone may.
 BEE_UPLOAD_FROM = None

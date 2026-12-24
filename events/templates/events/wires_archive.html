@@ -42,56 +42,14 @@
           </table>
           </div>
 
-          <div class='col-2 '>
-            {% if request.may_upload %}
-            <form action="{% url 'upload' %}" class="dropzone dz-clickable mt-4" id="dropzone" method="post" enctype="multipart/form-data">
-            <div class="dz-message">Drop the file here or click to upload</div>
-            {% csrf_token %}
-            </form>
-            {% endif %}
-          </div>
-
         </div>
     </div>
 
 
     <script type="text/javascript" src="{% static 'js/lib/jquery-2.1.4.min.js' %}"></script>
     <script type="text/javascript" src="{% static 'js/lib/picnet.table.filter.min.js' %}"></script>
-    <script src="{% static 'js/lib/dropzone.js' %}"></script>
     <script>
       $('#file-list-table').tableFilter();
-
-    {% if request.may_upload %}
-    Dropzone.options.myAwesomeDropzone = false;
-    Dropzone.autoDiscover = false;
-
-    var dz = new Dropzone("#dropzone", {
-        // autoProcessQueue : false,
-        maxFilesize: 50,  // MB
-        accept: function(file, done) {
-            if (file.name.substr(-8) == "json.bz2") {
-                done();
-            }
-            else {
-                console.log(file.name.substr(-8));
-                done("incorrect file format");
-            }
-        },
-        init : function() {
-            this.on("success", function(f) {
-              var res = f.xhr.response
-              if (res.includes('Deleted')) {
-                console.log(res)
-                $('.dz-details').append('<span><br/>Not a valid file</span>')
-              }
-              else {
-                window.location.reload()
-              }
-            });
-        }
-    });
-    {% endif %}
-
     </script>
 
   </body>

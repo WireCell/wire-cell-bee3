@@ -229,7 +229,7 @@ Certbot edits the nginx config to redirect HTTP→HTTPS automatically.
 
 Put your event data under `DATA_DIR` (e.g., `/opt/bee3/data/<alias>/data/<event_id>/...`). Register each event set via `/admin/` (Django admin). See `overview.md` for the full on-disk layout.
 
-Wire geometry files can be uploaded through `/upload/` or placed directly at `MEDIA_ROOT/WireGeometry/<exp>.json`.
+Wire geometry files are placed directly at `MEDIA_ROOT/WireGeometry/<exp>.json` (or in the folder that `WIRES_ROOT` in `bee.conf` names). They can no longer be uploaded through `/upload/`.
 
 ---
 
