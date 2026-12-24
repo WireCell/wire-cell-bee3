@@ -220,6 +220,25 @@ class UploadTest(SimpleTestCase):
             (line,) = self.log_of(lambda: self.client.post("/upload/", {"file": SimpleUploadedFile("w.json.bz2", packed)}))
             self.assertEqual(line, "%s wires='w.json.bz2' from='127.0.0.1' size=%d" % (result, len(packed)))
 
+    def wires(self, name, content):
+        return self.client.post("/upload/", {"file": SimpleUploadedFile(name, bz2.compress(content))}).content.decode()
+
+    def test_a_wire_geometry_file_over_the_limit_is_refused(self):
+        (self.root / "WireGeometry/archive").mkdir(parents=True)
+        content = json.dumps({"Store": {"anodes": []}, "padding": "x" * 1000}).encode()
+        with override_settings(BEE_MAX_WIRES=500):
+            self.assertIn("Deleted", self.wires("a.json.bz2", content))
+        self.assertEqual(self.wires("a.json.bz2", content), "a.json.bz2")
+        self.assertEqual([p.name for p in (self.root / "WireGeometry/archive").iterdir()], ["a.json.bz2"])
+
+    def test_the_wire_page_prints_text_from_the_file_where_vue_does_not_run_it(self):
+        (self.root / "WireGeometry/archive").mkdir(parents=True)
+        anodes = [{"Anode": {"ident": "[[ 6*7 ]]", "faces": ["[[ 1+1 ]]"]}}]
+        self.wires("a.json.bz2", json.dumps({"Store": {"anodes": anodes}}).encode())
+        page = self.get("/wires/uboone/a.json.bz2/")
+        self.assertIn("v-pre>[[ 6*7 ]]</label>", page)
+        self.assertIn("v-pre>[[ 1+1 ]]</label>", page)
+
     def test_a_refused_read_is_a_warning(self):
         event = self.root / "old/data/0"
         event.mkdir(parents=True)

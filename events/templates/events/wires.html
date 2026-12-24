@@ -47,7 +47,8 @@
                     {% for x in anodes %}
                     <div class="form-check form-check-inline">
                       <input class="form-check-input" type="radio" name="inlineRadioOptions" v-model="anode"  value="{{ forloop.counter0 }}">
-                      <label class="form-check-label">{{ x.Anode.ident }}</label>
+                      {# v-pre: this text is from the wire file, and Vue would run a [[ ]] in it as code #}
+                      <label class="form-check-label" v-pre>{{ x.Anode.ident }}</label>
                     </div>
                     {% endfor %}
                   </td>
@@ -58,7 +59,7 @@
                     {% for x in faces %}
                     <div class="form-check form-check-inline">
                       <input class="form-check-input" type="radio" v-model="face" value="{{ x }}">
-                      <label class="form-check-label">{{ x }}</label>
+                      <label class="form-check-label" v-pre>{{ x }}</label>
                     </div>
                     {% endfor %}
                   </td>

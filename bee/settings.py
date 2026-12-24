@@ -180,6 +180,8 @@ SITE_ID = 1
 # needed (76,801 entries; 6.1 GB when unpacked). A zip can be made to unpack to a thousand times its size.
 BEE_MAX_ENTRIES = 200000
 BEE_MAX_UNPACKED = 20 * 2**30
+# The same for a wire-geometry file: the largest so far unpacks to 41 MB.
+BEE_MAX_WIRES = 200 * 2**20
 
 # The networks that may upload: bee.conf's UPLOAD_FROM, as in "127.0.0.0/8, 130.199.0.0/16". Without it, anyone may.
 BEE_UPLOAD_FROM = None

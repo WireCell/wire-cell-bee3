@@ -295,7 +295,8 @@ def upload(request):
             # store = data['Store']['anodes']
             # print(store)
             try:
-                data = bz2.open(new_filename, "r").read()
+                # cut off at the limit, so that a file made to unpack to far more is not valid JSON
+                data = bz2.open(new_filename, "r").read(settings.BEE_MAX_WIRES)
                 data = json.loads(data)
                 store = data["Store"]["anodes"]
                 print(store)
