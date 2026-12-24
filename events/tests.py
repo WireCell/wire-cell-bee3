@@ -38,7 +38,7 @@ class UploadTest(SimpleTestCase):
         self.secret.write_text("the secret key")
         self.root = self.tmp / "uploads"
         self.root.mkdir()
-        settings = override_settings(MEDIA_ROOT=self.root)
+        settings = override_settings(MEDIA_ROOT=self.root, BEE_UPLOAD_FROM=None)  # whatever this site's bee.conf lists
         settings.enable()
         self.addCleanup(settings.disable)
 
