@@ -4,7 +4,7 @@ from django.core import serializers
 # Create your views here.
 from .models import EventSet, is_inside, log
 from django.conf import settings
-import os, json, bz2, shutil, stat, zipfile, zlib, logging
+import os, json, bz2, shutil, stat, zipfile, zlib
 from pathlib import Path
 
 
@@ -194,6 +194,11 @@ def data(request, set_id, event_id, name):
         if not is_inside(eventset.root_dir(), filename):
             raise IOError
         data = open(filename).read()
+        # Event data is JSON. Whatever else is found under such a name is not sent.
+        start = data[:100].lstrip()
+        if start and start[0] not in "{[":
+            log.warning("read refused path=%r: not JSON", filename)
+            raise IOError
         return HttpResponse(data)
     except IOError:
         return HttpResponse(os.path.basename(filename) + " does not exist")
@@ -216,6 +221,19 @@ def evd_2D(request, set_id, event_id):
         "base_plots_url": d,
     }
     return render(request, "events/evd_2D.html", context)
+
+
+def why_not(entries):
+    """The reason not to unpack a zip that has these entries, or None"""
+    if not entries or not entries[0].filename.startswith("data/"):
+        return "not event data"
+    # No honest upload has ever held a link. The attack of November 2026 was made of them.
+    if any(stat.S_ISLNK(entry.external_attr >> 16) for entry in entries):
+        return "holds links"
+    if len(entries) > settings.BEE_MAX_ENTRIES:
+        return "too many entries"
+    if sum(entry.file_size for entry in entries) > settings.BEE_MAX_UNPACKED:
+        return "too large when unpacked"
 
 
 def upload(request):
@@ -244,10 +262,11 @@ def upload(request):
             # file on the server. Python's zipfile writes a link as an ordinary file.
             try:
                 with zipfile.ZipFile(new_filename) as z:
-                    if not z.namelist() or not z.namelist()[0].startswith("data/"):
-                        log.warning("upload rejected id=%s %s reason=not event data", unique_name, sender)
-                        return HttpResponse("DataNotValid")
                     entries = z.infolist()
+                    reason = why_not(entries)
+                    if reason:
+                        log.warning("upload rejected id=%s %s reason=%s", unique_name, sender, reason)
+                        return HttpResponse("DataNotValid")
                     z.extractall(extract_dir)
             except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError) as e:
                 # damaged, encrypted, or packed in a way that Python cannot read
@@ -255,12 +274,7 @@ def upload(request):
                 log.warning("upload rejected id=%s %s reason=%s", unique_name, sender, type(e).__name__)
                 return HttpResponse("DataNotValid")
             subprocess.call(["chmod", "-R", "g+w", extract_dir])
-            # A link is unpacked as an ordinary file, so it does no harm, but no honest upload has one.
-            links = sum(stat.S_ISLNK(entry.external_attr >> 16) for entry in entries)
-            log.log(
-                logging.WARNING if links else logging.INFO,
-                "upload accepted id=%s %s entries=%d links=%d", unique_name, sender, len(entries), links,
-            )
+            log.info("upload accepted id=%s %s entries=%d", unique_name, sender, len(entries))
             return HttpResponse(unique_name)
         elif new_file.name.endswith(".bz2"):
             # wire geometry file

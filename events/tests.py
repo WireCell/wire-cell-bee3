@@ -67,14 +67,38 @@ class UploadTest(SimpleTestCase):
             self.assertIn("sbnd", self.get("/set/old/event/list/"))
         self.assertFalse((data / "summary.json").exists())
 
-    def test_a_link_in_a_zip_does_not_read_the_file_it_points_to(self):
-        for entry, path in (
-            (link("data/0/0-img.json", str(self.secret)), "event/0/img/"),
-            (link("data/0/0-img.json", "../../../../secret"), "event/0/img/"),
-        ):
-            set_id = self.upload(zipped(entry))
-            self.assertNotIn("the secret key", self.get(f"/set/{set_id}/{path}"))
-        self.assertEqual([p for p in self.root.rglob("*") if p.is_symlink()], [])
+    def test_a_zip_with_a_link_is_refused_whole(self):
+        for target in (str(self.secret), "../../../../secret"):
+            content = zipped(("data/0/0-mc.json", "[]"), link("data/0/0-img.json", target))
+            self.assertEqual(self.upload(content), "DataNotValid")
+        self.assertEqual([p for p in self.root.iterdir() if p.is_dir()], [])
+
+    def test_a_zip_over_the_limits_is_refused(self):
+        many = zipped(*((f"data/0/0-{i}.json", "[]") for i in range(5)))
+        with override_settings(BEE_MAX_ENTRIES=5):  # the data/ folder is the sixth
+            self.assertEqual(self.upload(many), "DataNotValid")
+        bomb = io.BytesIO()
+        with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("data/", "")
+            z.writestr("data/0/0-img.json", "[" + " " * 2_000_000 + "]")
+        self.assertLess(len(bomb.getvalue()), 10_000)
+        with override_settings(BEE_MAX_UNPACKED=1_000_000):
+            self.assertEqual(self.upload(bomb.getvalue()), "DataNotValid")
+        self.assertEqual([p for p in self.root.iterdir() if p.is_dir()], [])
+        self.assertNotEqual(self.upload(many), "DataNotValid")
+        self.assertNotEqual(self.upload(bomb.getvalue()), "DataNotValid")
+
+    def test_only_json_is_sent(self):
+        event = self.root / "old/data/0"
+        event.mkdir(parents=True)
+        (event / "0-img.json").write_text("SECRET_KEY = the secret key")
+        (event / "0-mc.json").write_text("  \n [1, 2]")
+        (event / "0-op.json").write_text("")
+        with self.assertLogs("bee.uploads", level="WARNING") as log:
+            self.assertNotIn("the secret key", self.get("/set/old/event/0/img/"))
+        self.assertIn("read refused", log.output[0])
+        self.assertIn("[1, 2]", self.get("/set/old/event/0/mc/"))
+        self.assertEqual(self.get("/set/old/event/0/op/"), "")
 
     def test_a_link_already_on_disk_is_not_followed(self):
         event = self.root / "old/data/0"
@@ -122,18 +146,16 @@ class UploadTest(SimpleTestCase):
             )
         (line,) = log.output
         self.assertTrue(line.startswith("INFO:bee.uploads:upload accepted id=" + res.content.decode()), line)
-        self.assertIn("from='192.0.2.7' size=%d entries=2 links=0" % len(content), line)
-
-    def test_an_upload_with_links_is_a_warning(self):
-        (line,) = self.log_of(lambda: self.upload(zipped(link("data/0/0-img.json", str(self.secret)))))
-        self.assertTrue(line.startswith("WARNING:bee.uploads:upload accepted"), line)
-        self.assertIn("entries=2 links=1", line)
+        self.assertIn("from='192.0.2.7' size=%d entries=2" % len(content), line)
 
     def test_a_refused_upload_is_a_warning_with_the_reason(self):
         notes = io.BytesIO()
         with zipfile.ZipFile(notes, "w") as z:
             z.writestr("notes.txt", "")
-        for content, reason in ((b"not a zip", "BadZipFile"), (notes.getvalue(), "not event data")):
+        linked = zipped(link("data/0/0-img.json", str(self.secret)))
+        for content, reason in (
+            (b"not a zip", "BadZipFile"), (notes.getvalue(), "not event data"), (linked, "holds links"),
+        ):
             (line,) = self.log_of(lambda: self.upload(content))
             self.assertTrue(line.startswith("WARNING:bee.uploads:upload rejected id="), line)
             self.assertIn("from='127.0.0.1' size=%d reason=%s" % (len(content), reason), line)

@@ -174,6 +174,11 @@ else:
 
 SITE_ID = 1
 
+# The most that an uploaded zip may hold: about three times what the largest honest upload so far has
+# needed (76,801 entries; 6.1 GB when unpacked). A zip can be made to unpack to a thousand times its size.
+BEE_MAX_ENTRIES = 200000
+BEE_MAX_UNPACKED = 20 * 2**30
+
 if SITE_XQIAN:
     LOGGING = {
         'version': 1,
