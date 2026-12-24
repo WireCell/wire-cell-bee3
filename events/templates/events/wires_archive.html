@@ -43,10 +43,12 @@
           </div>
 
           <div class='col-2 '>
+            {% if request.may_upload %}
             <form action="{% url 'upload' %}" class="dropzone dz-clickable mt-4" id="dropzone" method="post" enctype="multipart/form-data">
             <div class="dz-message">Drop the file here or click to upload</div>
             {% csrf_token %}
             </form>
+            {% endif %}
           </div>
 
         </div>
@@ -59,6 +61,7 @@
     <script>
       $('#file-list-table').tableFilter();
 
+    {% if request.may_upload %}
     Dropzone.options.myAwesomeDropzone = false;
     Dropzone.autoDiscover = false;
 
@@ -87,6 +90,7 @@
             });
         }
     });
+    {% endif %}
 
     </script>
 

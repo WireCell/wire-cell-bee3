@@ -9,6 +9,7 @@ https://docs.djangoproject.com/en/4.1/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/4.1/ref/settings/
 """
+import ipaddress
 import os
 from pathlib import Path
 
@@ -74,6 +75,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
+    'events.middleware.UploadsFromListedNetworks',  # before the next one, which reads the whole upload
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -178,6 +180,11 @@ SITE_ID = 1
 # needed (76,801 entries; 6.1 GB when unpacked). A zip can be made to unpack to a thousand times its size.
 BEE_MAX_ENTRIES = 200000
 BEE_MAX_UNPACKED = 20 * 2**30
+
+# The networks that may upload: bee.conf's UPLOAD_FROM, as in "127.0.0.0/8, 130.199.0.0/16". Without it, anyone may.
+BEE_UPLOAD_FROM = None
+if conf.has_option('common', 'UPLOAD_FROM'):
+    BEE_UPLOAD_FROM = [ipaddress.ip_network(n.strip()) for n in conf.get('common', 'UPLOAD_FROM').split(',')]
 
 if SITE_XQIAN:
     LOGGING = {

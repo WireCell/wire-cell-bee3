@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import SimpleTestCase, override_settings
+from django.test import Client, SimpleTestCase, override_settings
 
 EVENT = json.dumps({"runNo": 7, "geom": "sbnd", "x": [1], "y": [2], "z": [3], "q": [4]})
 
@@ -132,6 +132,59 @@ class UploadTest(SimpleTestCase):
         for content in (b"not a zip", notes.getvalue(), damaged):
             self.assertEqual(self.upload(content), "DataNotValid")
         self.assertEqual([p for p in self.root.iterdir() if p.is_dir()], [])
+
+    def test_an_upload_from_outside_the_listed_networks_is_refused(self):
+        import ipaddress
+
+        content = zipped(("data/0/0-img.json", EVENT))
+        networks = [ipaddress.ip_network(n) for n in ("127.0.0.0/8", "130.199.0.0/16")]
+
+        def post(client=self.client, **meta):
+            return client.post("/upload/", {"file": SimpleUploadedFile("events.zip", content)}, **meta)
+
+        with override_settings(BEE_UPLOAD_FROM=networks):
+            for meta in (
+                {"REMOTE_ADDR": "198.51.100.7"},
+                {"HTTP_X_FORWARDED_FOR": "198.51.100.7"},  # twister is told the visitor by the main web server
+                {"HTTP_X_FORWARDED_FOR": "130.199.3.4, 198.51.100.7"},  # the visitor wrote the first one itself
+                {"HTTP_X_FORWARDED_FOR": "at BNL, honestly"},
+            ):
+                with self.assertLogs("bee.uploads", level="INFO") as log:
+                    res = post(**meta)
+                self.assertEqual(res.status_code, 403, meta)
+                self.assertIn("listed networks", res.content.decode())
+                (line,) = log.output
+                self.assertTrue(line.startswith("WARNING:bee.uploads:upload rejected from="), line)
+                self.assertTrue(line.endswith("reason=not a listed network"), line)
+            self.assertEqual(list(self.root.iterdir()), [])
+            # refused before the step that reads the whole body to look for its token
+            res = post(Client(enforce_csrf_checks=True), REMOTE_ADDR="198.51.100.7")
+            self.assertIn("listed networks", res.content.decode())
+
+            self.assertEqual(post().status_code, 200)
+            self.assertEqual(post(HTTP_X_FORWARDED_FOR="130.199.3.4, 130.199.3.4").status_code, 200)
+            self.assertEqual(len([p for p in self.root.iterdir() if p.is_dir()]), 2)
+        self.assertEqual(post(REMOTE_ADDR="198.51.100.7").status_code, 200)  # no list: anyone may
+
+    def test_the_pages_have_an_upload_box_only_for_the_listed_networks(self):
+        import ipaddress
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+
+        (self.root / "WireGeometry/archive").mkdir(parents=True)
+        outside = {"REMOTE_ADDR": "198.51.100.7"}
+        self.assertIn('id="dropzone"', self.client.get("/wires/archive/", **outside).content.decode())  # no list
+        with override_settings(BEE_UPLOAD_FROM=[ipaddress.ip_network("127.0.0.0/8")]):
+            self.assertIn('new Dropzone("#dropzone"', self.get("/wires/archive/"))
+            page = self.client.get("/wires/archive/", **outside).content.decode()
+            self.assertIn("file-list-table", page)
+            self.assertNotIn("dropzone\"", page.lower())  # neither the box nor the script that looks for it
+
+        request = RequestFactory().get("/")
+        for request.may_upload in (True, False):  # the gallery page, without its database
+            page = render_to_string("events/eventsets.html", {"eventset_list": []}, request)
+            self.assertEqual('id="dropzone"' in page, request.may_upload)
+            self.assertEqual("js/upload.js" in page, request.may_upload)
 
     def log_of(self, action):
         with self.assertLogs("bee.uploads", level="INFO") as log:

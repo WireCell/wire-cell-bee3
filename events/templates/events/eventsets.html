@@ -25,10 +25,12 @@
           </div>
         </div>
         <div class='col-2 '>
+          {% if request.may_upload %}
           <form action="{% url 'upload' %}" class="dropzone dz-clickable mt-4" id="dropzone" method="post" enctype="multipart/form-data">
           <div class="dz-message">Drop the file here or click to upload</div>
           {% csrf_token %}
           </form>
+          {% endif %}
         </div>
 
       </div>
@@ -67,7 +69,7 @@
 
     <script type="text/javascript" src="{% static 'js/lib/jquery-2.1.4.min.js' %}"></script>
     <script src="{% static 'js/lib/dropzone.js' %}"></script>
-    <script src="{% static 'js/upload.js' %}"></script>
+    {% if request.may_upload %}<script src="{% static 'js/upload.js' %}"></script>{% endif %}
   </body>
 
 </html>

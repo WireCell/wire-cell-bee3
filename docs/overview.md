@@ -117,6 +117,8 @@ MEDIA_ROOT = /path/to/media   # only needed on non-local (production) hosts
 
 An optional `UPLOAD_LOG = /path/to/uploads.log` in the same section makes Bee3 write one line for every upload (id, sender's address, size, accepted or rejected with the reason) and for every read it refuses because the path leads outside the data folders. The web server's user must be able to write the file.
 
+An optional `UPLOAD_FROM = 127.0.0.0/8, 130.199.0.0/16` in the same section limits uploading to those networks. An upload is refused, before its body is read, unless the sender's address and every address in `X-Forwarded-For` are inside one of them. The gallery and wire-geometry archive pages leave the upload box out for a visitor who would be refused. Without the option anyone may upload.
+
 **Static files**: `STATIC_ROOT = BASE_DIR/'../bee3-static'` (sibling directory of the repo). `STATIC_URL` is `static/` locally and site-specific paths on BNL hosts. `collectstatic` is required for production.
 
 **`CSRF_TRUSTED_ORIGINS`** is hardcoded to `['https://www.phy.bnl.gov']` — must be extended for any other production domain.
